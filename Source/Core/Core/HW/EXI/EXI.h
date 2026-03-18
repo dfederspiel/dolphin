@@ -98,6 +98,10 @@ private:
 
   std::array<std::unique_ptr<CEXIChannel>, MAX_EXI_CHANNELS> m_channels;
 
+  // Cached result of the last UpdateInterrupts computation to avoid redundant
+  // ProcessorInterface::SetInterrupt calls when the EXI interrupt state is unchanged.
+  bool m_last_interrupt_state = false;
+
   bool m_using_overridden_sram = false;
 
   Core::System& m_system;
