@@ -195,6 +195,12 @@ void ExpansionInterfaceManager::RegisterMMIO(MMIO::Mapping* mmio, u32 base)
     // boundary and using "base | FOO" is not valid!
     m_channels[i]->RegisterMMIO(mmio, base + 5 * 4 * i);
   }
+
+  // Register dummy handlers for addresses probed by Swiss's MMCE device detection.
+  // Without these, every probe generates an expensive ERROR_LOG_FMT call through
+  // the InvalidRead/InvalidWrite handlers, even when the log window is closed.
+  mmio->Register(base + 0x8C, MMIO::Constant<u32>(0), MMIO::Nop<u32>());
+  mmio->Register(base + 0xB4, MMIO::Constant<u32>(0), MMIO::Nop<u32>());
 }
 
 void ExpansionInterfaceManager::ChangeDeviceCallback(Core::System& system, u64 userdata,
@@ -249,7 +255,14 @@ void ExpansionInterfaceManager::UpdateInterrupts()
   for (auto& channel : m_channels)
     causeInt |= channel->IsCausingInterrupt();
 
-  m_system.GetProcessorInterface().SetInterrupt(ProcessorInterface::INT_CAUSE_EXI, causeInt);
+  // Only call into ProcessorInterface when the interrupt state actually changes.
+  // This avoids redundant SetInterrupt -> UpdateException calls during high-frequency
+  // polling (e.g. SD2SP2 SPI transfers at ~250K/sec).
+  if (causeInt != m_last_interrupt_state)
+  {
+    m_last_interrupt_state = causeInt;
+    m_system.GetProcessorInterface().SetInterrupt(ProcessorInterface::INT_CAUSE_EXI, causeInt);
+  }
 }
 
 void ExpansionInterfaceManager::UpdateInterruptsCallback(Core::System& system, u64 userdata,

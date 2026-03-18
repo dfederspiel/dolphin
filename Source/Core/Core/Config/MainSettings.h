@@ -145,6 +145,7 @@ extern const Info<u32> MAIN_MEM2_SIZE;
 extern const Info<std::string> MAIN_GFX_BACKEND;
 extern const Info<HSP::HSPDeviceType> MAIN_HSP_DEVICE;
 extern const Info<u32> MAIN_ARAM_EXPANSION_SIZE;
+extern const Info<std::string> MAIN_SP2_SD_CARD_IMAGE;
 
 enum class GPUDeterminismMode
 {

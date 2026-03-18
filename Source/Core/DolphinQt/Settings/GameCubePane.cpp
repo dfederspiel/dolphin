@@ -54,7 +54,8 @@
 #include "DolphinQt/Settings/TriforcePane.h"
 
 constexpr std::initializer_list<ExpansionInterface::Slot> GUI_SLOTS = {
-    ExpansionInterface::Slot::A, ExpansionInterface::Slot::B, ExpansionInterface::Slot::SP1};
+    ExpansionInterface::Slot::A, ExpansionInterface::Slot::B, ExpansionInterface::Slot::SP1,
+    ExpansionInterface::Slot::SP2};
 
 GameCubePane::GameCubePane(MainWindow* main_window)
 {
@@ -143,6 +144,20 @@ void GameCubePane::CreateWidgets()
     m_slot_combos[ExpansionInterface::Slot::B]->addItem(name, value);
   }
 
+  // Add SP2 devices
+  for (const auto device : {EXIDeviceType::None, EXIDeviceType::SDCard})
+  {
+    m_slot_combos[ExpansionInterface::Slot::SP2]->addItem(tr(fmt::format("{:n}", device).c_str()),
+                                                          static_cast<int>(device));
+  }
+
+  // SP2 SD card image path field
+  m_sp2_path_layout = new QHBoxLayout();
+  m_sp2_path_label = new QLabel(tr("SD Card Image:"));
+  m_sp2_path = new QLineEdit();
+  m_sp2_path_layout->addWidget(m_sp2_path_label);
+  m_sp2_path_layout->addWidget(m_sp2_path);
+
   // Add SP1 devices
   for (const auto device : {
            EXIDeviceType::None,
@@ -195,6 +210,14 @@ void GameCubePane::CreateWidgets()
     device_layout->addWidget(new QLabel(tr("SP1:")), row, 0);
     device_layout->addWidget(m_slot_combos[ExpansionInterface::Slot::SP1], row, 1);
     device_layout->addWidget(m_slot_buttons[ExpansionInterface::Slot::SP1], row, 2);
+
+    ++row;
+    device_layout->addWidget(new QLabel(tr("SP2:")), row, 0);
+    device_layout->addWidget(m_slot_combos[ExpansionInterface::Slot::SP2], row, 1);
+    device_layout->addWidget(m_slot_buttons[ExpansionInterface::Slot::SP2], row, 2);
+
+    ++row;
+    device_layout->addLayout(m_sp2_path_layout, row, 0, 1, 3);
   }
 
 #ifdef HAS_LIBMGBA
@@ -261,6 +284,8 @@ void GameCubePane::ConnectWidgets()
             &GameCubePane::SaveSettings);
     connect(m_slot_buttons[slot], &QPushButton::clicked, [this, slot] { OnConfigPressed(slot); });
   }
+
+  connect(m_sp2_path, &QLineEdit::editingFinished, [this] { SetSP2SDCard(m_sp2_path->text()); });
 
   for (ExpansionInterface::Slot slot : ExpansionInterface::MEMCARD_SLOTS)
   {
@@ -363,8 +388,13 @@ void GameCubePane::UpdateButton(ExpansionInterface::Slot slot)
                  device == ExpansionInterface::EXIDeviceType::Baseboard;
     break;
   case ExpansionInterface::Slot::SP2:
-    has_config = false;
+  {
+    const bool is_sd2sp2 = device == ExpansionInterface::EXIDeviceType::SDCard;
+    has_config = is_sd2sp2;
+    m_sp2_path_label->setHidden(!is_sd2sp2);
+    m_sp2_path->setHidden(!is_sd2sp2);
     break;
+  }
   }
 
   m_slot_buttons[slot]->setEnabled(has_config);
@@ -429,6 +459,9 @@ void GameCubePane::OnConfigPressed(ExpansionInterface::Slot slot)
     ShowTriforceWindow();
     return;
   }
+  case ExpansionInterface::EXIDeviceType::SDCard:
+    BrowseSP2SDCard();
+    return;
   default:
     PanicAlertFmt("Unknown settings pressed for {}", device);
     return;
@@ -688,6 +721,31 @@ void GameCubePane::SetAGPRom(ExpansionInterface::Slot slot, const QString& filen
   LoadSettings();
 }
 
+void GameCubePane::BrowseSP2SDCard()
+{
+  const QString filename =
+      DolphinFileDialog::getSaveFileName(this, tr("Choose SD Card Image File"),
+                                         QString::fromStdString(File::GetUserPath(D_GCUSER_IDX)),
+                                         tr("SD Card Images (*.img *.raw);;All Files (*)"), nullptr,
+                                         QFileDialog::DontConfirmOverwrite);
+
+  if (!filename.isEmpty())
+    SetSP2SDCard(filename);
+}
+
+void GameCubePane::SetSP2SDCard(const QString& path)
+{
+  const std::string raw_path =
+      WithUnifiedPathSeparators(QFileInfo(path).absoluteFilePath().toStdString());
+  Config::SetBase(Config::MAIN_SP2_SD_CARD_IMAGE, raw_path);
+
+  auto& system = Core::System::GetInstance();
+  if (Core::IsRunning(system))
+    system.GetExpansionInterface().ChangeDevice(ExpansionInterface::Slot::SP2,
+                                                ExpansionInterface::EXIDeviceType::SDCard);
+  LoadSettings();
+}
+
 #ifdef HAS_LIBMGBA
 
 void GameCubePane::BrowseGBABios()
@@ -753,6 +811,9 @@ void GameCubePane::LoadSettings()
         ->setCurrentIndex(m_slot_combos[slot]->findData(static_cast<int>(exi_device)));
     UpdateButton(slot);
   }
+
+  SignalBlocking(m_sp2_path)
+      ->setText(QString::fromStdString(Config::Get(Config::MAIN_SP2_SD_CARD_IMAGE)));
 
   for (ExpansionInterface::Slot slot : ExpansionInterface::MEMCARD_SLOTS)
   {

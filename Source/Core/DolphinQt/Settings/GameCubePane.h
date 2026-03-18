@@ -55,6 +55,9 @@ private:
   void BrowseAGPRom(ExpansionInterface::Slot slot);
   void SetAGPRom(ExpansionInterface::Slot slot, const QString& filename);
 
+  void BrowseSP2SDCard();
+  void SetSP2SDCard(const QString& path);
+
 #ifdef HAS_LIBMGBA
   void BrowseGBABios();
   void BrowseGBARom(size_t index);
@@ -65,8 +68,12 @@ private:
   ConfigBool* m_skip_main_menu;
   ConfigChoice* m_language_combo;
 
-  Common::EnumMap<QPushButton*, ExpansionInterface::Slot::SP1> m_slot_buttons;
-  Common::EnumMap<QComboBox*, ExpansionInterface::Slot::SP1> m_slot_combos;
+  Common::EnumMap<QPushButton*, ExpansionInterface::Slot::SP2> m_slot_buttons;
+  Common::EnumMap<QComboBox*, ExpansionInterface::Slot::SP2> m_slot_combos;
+
+  QHBoxLayout* m_sp2_path_layout;
+  QLabel* m_sp2_path_label;
+  QLineEdit* m_sp2_path;
 
   Common::EnumMap<QHBoxLayout*, ExpansionInterface::MAX_MEMCARD_SLOT> m_memcard_path_layouts;
   Common::EnumMap<QLabel*, ExpansionInterface::MAX_MEMCARD_SLOT> m_memcard_path_labels;

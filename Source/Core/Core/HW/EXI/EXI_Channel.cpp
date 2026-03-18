@@ -66,6 +66,15 @@ void CEXIChannel::RegisterMMIO(MMIO::Mapping* mmio, u32 base)
                  MMIO::ComplexWrite<u32>([this](Core::System& system, u32, u32 val) {
                    UEXI_STATUS new_status(val);
 
+                   // Snapshot interrupt-relevant state before modifications
+                   const u32 old_exiintmask = m_status.EXIINTMASK;
+                   const u32 old_exiint = m_status.EXIINT;
+                   const u32 old_tcintmask = m_status.TCINTMASK;
+                   const u32 old_tcint = m_status.TCINT;
+                   const u32 old_extintmask = m_status.EXTINTMASK;
+                   const u32 old_extint = m_status.EXTINT;
+                   const u32 old_chip_select = m_status.CHIP_SELECT;
+
                    m_status.EXIINTMASK = new_status.EXIINTMASK;
                    if (new_status.EXIINT)
                      m_status.EXIINT = 0;
@@ -92,7 +101,16 @@ void CEXIChannel::RegisterMMIO(MMIO::Mapping* mmio, u32 base)
                    if (device != nullptr)
                      device->SetCS(m_status.CHIP_SELECT);
 
-                   system.GetExpansionInterface().UpdateInterrupts();
+                   // Only call UpdateInterrupts if interrupt-relevant state actually
+                   // changed. This avoids expensive interrupt recomputation on writes
+                   // that only modify CLK or other non-interrupt fields.
+                   if (m_status.EXIINTMASK != old_exiintmask || m_status.EXIINT != old_exiint ||
+                       m_status.TCINTMASK != old_tcintmask || m_status.TCINT != old_tcint ||
+                       m_status.EXTINTMASK != old_extintmask || m_status.EXTINT != old_extint ||
+                       m_status.CHIP_SELECT != old_chip_select)
+                   {
+                     system.GetExpansionInterface().UpdateInterrupts();
+                   }
                  }));
 
   mmio->Register(base + EXI_DMA_ADDRESS, MMIO::DirectRead<u32>(&m_dma_memory_address),
@@ -161,7 +179,13 @@ void CEXIChannel::RegisterMMIO(MMIO::Mapping* mmio, u32 base)
 void CEXIChannel::SendTransferComplete()
 {
   m_status.TCINT = 1;
-  m_system.GetExpansionInterface().UpdateInterrupts();
+  // Only run the expensive UpdateInterrupts machinery if the transfer complete
+  // interrupt is actually masked in. When software uses polled mode (TCINTMASK=0),
+  // setting TCINT is just a status flag — it can't generate a CPU interrupt, so
+  // the global interrupt state is unchanged. This is critical for devices like
+  // SD2SP2 where libogc polls TSTART synchronously at ~250K transfers/sec.
+  if (m_status.TCINTMASK)
+    m_system.GetExpansionInterface().UpdateInterrupts();
 }
 
 void CEXIChannel::RemoveDevices()
